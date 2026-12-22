@@ -1,0 +1,72 @@
+rules_version = '2';
+
+// Firestore-Regeln für die TKD-Trainingsplattform
+// Rollen: "trainer" (darf alles) und "athlet" (nur eigene Daten, Aufgabe abhaken + Notiz).
+// Gelöschte Konten (users/{uid}.deleted == true) haben keinen Zugriff mehr auf Daten.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasProfile() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Angemeldet und Konto nicht gelöscht.
+    function isActive() {
+      return hasProfile() && myProfile().deleted != true;
+    }
+
+    function isTrainer() {
+      return isActive() && myProfile().role == 'trainer';
+    }
+
+    // Profile / Rollen
+    match /users/{userId} {
+      // Eigenes Profil lesen (auch wenn gelöscht, damit die App den Hinweis zeigen kann); Trainer liest alle.
+      allow read: if signedIn() && (request.auth.uid == userId || isTrainer());
+      // Eigenes Profil beim ersten Login: Sportler immer, Trainer nur mit dem Bootstrap-Benutzernamen "trainer".
+      allow create: if signedIn() && request.auth.uid == userId && (
+          request.resource.data.role == 'athlet'
+          || (request.resource.data.role == 'trainer' && request.resource.data.username == 'trainer')
+        );
+      // Trainer legt weitere Konten an, ändert Rollen/Namen und löscht Konten.
+      allow update, delete: if isTrainer();
+    }
+
+    // Übungskatalog: alle aktiven Konten lesen, nur Trainer schreiben
+    match /exercises/{exerciseId} {
+      allow read: if isActive();
+      allow write: if isTrainer();
+    }
+
+    // Aufgaben (Wochenplan)
+    match /assignments/{assignmentId} {
+      allow read: if isTrainer() || (isActive() && resource.data.athleteId == request.auth.uid);
+      allow create, delete: if isTrainer();
+      allow update: if isTrainer()
+        || (isActive()
+            && resource.data.athleteId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneAt', 'athleteNote']));
+    }
+
+    // Ausdauereinheiten
+    match /cardio/{entryId} {
+      allow read: if isTrainer() || (isActive() && resource.data.athleteId == request.auth.uid);
+      allow create: if isTrainer() || (isActive() && request.resource.data.athleteId == request.auth.uid);
+      allow update, delete: if isTrainer() || (isActive() && resource.data.athleteId == request.auth.uid);
+    }
+
+    // Alles andere ist gesperrt
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
