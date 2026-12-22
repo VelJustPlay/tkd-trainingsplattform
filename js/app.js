@@ -114,7 +114,7 @@ function authErrorMessage(err) {
   if (code === "auth/weak-password") return "Das Passwort muss mindestens 6 Zeichen haben.";
   if (code === "auth/too-many-requests") return "Zu viele Versuche. Bitte warte kurz und versuche es erneut.";
   if (code === "auth/network-request-failed") return "Keine Verbindung. Prüfe deine Internetverbindung.";
-  if (code === "auth/operation-not-allowed") return "Die Anmeldung mit E-Mail/Passwort ist in Firebase nicht aktiviert.";
+  if (code === "auth/operation-not-allowed") return "Die Anmeldung ist in Firebase noch nicht aktiviert. Bitte wende dich an deinen Trainer.";
   return "Etwas ist schiefgelaufen. Bitte versuche es erneut.";
 }
 
