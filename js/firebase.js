@@ -76,10 +76,23 @@ export function logout() {
 }
 
 // Legt beim ersten Login (Startkonten) automatisch ein Profil an.
+// Das feste Admin-Konto "admin1" ist immer Admin, auch wenn das Profil früher
+// einmal mit einer anderen Rolle angelegt wurde (wird hier automatisch korrigiert).
 export async function ensureProfile(user) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) return { id: snap.id, ...snap.data() };
+  if (snap.exists()) {
+    const data = snap.data();
+    if (normalizeUsername(data.username) === ADMIN_USERNAME && data.role !== "admin") {
+      try {
+        await updateDoc(ref, { role: "admin" });
+        data.role = "admin";
+      } catch (err) {
+        console.warn("Admin-Rolle konnte nicht korrigiert werden:", err);
+      }
+    }
+    return { id: snap.id, ...data };
+  }
 
   const username = normalizeUsername((user.email || "").split("@")[0]);
   const isAdminUser = username === ADMIN_USERNAME;
@@ -161,6 +174,9 @@ export async function ensureAdminAccount() {
         email,
         createdAt: serverTimestamp()
       });
+    } else if (snap.data().role !== "admin") {
+      // Altes Profil mit falscher Rolle: wieder zum Admin machen.
+      await updateDoc(ref, { role: "admin" });
     }
     return true;
   });

@@ -1,5 +1,5 @@
 // Oberfläche und Ablauf der Trainingsplattform (Firebase).
-import * as fb from "./firebase.js?v=4";
+import * as fb from "./firebase.js?v=5";
 
 const appEl = document.getElementById("app");
 

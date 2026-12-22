@@ -61,16 +61,21 @@ service cloud.firestore {
 
       // Admin ändert alle Konten außer Admin-Konten (z. B. Rolle Sportler/Trainer).
       // Trainer ändert Sportler-Konten (Rolle bleibt Sportler) und das eigene Konto (Rolle bleibt gleich).
-      // Admin-Konten können nicht geändert werden.
+      // Admin-Konten und das feste Konto "admin1" können von niemandem geändert werden.
+      // Ausnahme: Das Konto "admin1" darf sich selbst auf die Rolle "admin" setzen
+      // (falls das Profil früher einmal als Sportler angelegt wurde).
       allow update: if (isAdmin()
             && resource.data.role != 'admin'
+            && resource.data.username != 'admin1'
             && request.resource.data.role in ['trainer', 'athlet'])
-        || (isTrainer() && resource.data.role == 'athlet' && request.resource.data.role == 'athlet')
-        || (isTrainer() && request.auth.uid == userId && request.resource.data.role == resource.data.role);
+        || (isTrainer() && resource.data.role == 'athlet' && resource.data.username != 'admin1' && request.resource.data.role == 'athlet')
+        || (isTrainer() && request.auth.uid == userId && request.resource.data.role == resource.data.role)
+        || (signedIn() && request.auth.uid == userId && resource.data.username == 'admin1' && request.resource.data.role == 'admin');
 
       // Admin löscht alle Konten außer Admin-Konten. Trainer löscht nur Sportler-Konten.
-      allow delete: if (isAdmin() && resource.data.role != 'admin')
-        || (isTrainer() && resource.data.role == 'athlet');
+      // "admin1" kann nie gelöscht werden.
+      allow delete: if (isAdmin() && resource.data.role != 'admin' && resource.data.username != 'admin1')
+        || (isTrainer() && resource.data.role == 'athlet' && resource.data.username != 'admin1');
     }
 
     // Übungskatalog: alle aktiven Konten lesen, nur Admin/Trainer schreiben.
