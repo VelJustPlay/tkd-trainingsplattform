@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Firestore-Regeln für die TKD-Trainingsplattform
-// Rollen: "trainer" (darf alles) und "athlet" (nur eigene Daten, Aufgabe abhaken + Notiz).
+// Rollen: "admin" (darf Rollen von Konten setzen), "trainer" (darf alles außer Admin-Konten),
+//         "athlet" (nur eigene Daten, Aufgabe abhaken + Notiz).
 // Gelöschte Konten (users/{uid}.deleted == true) haben keinen Zugriff mehr auf Daten.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -24,21 +25,38 @@ service cloud.firestore {
       return hasProfile() && myProfile().deleted != true;
     }
 
+    function isAdmin() {
+      return isActive() && myProfile().role == 'admin';
+    }
+
     function isTrainer() {
       return isActive() && myProfile().role == 'trainer';
     }
 
     // Profile / Rollen
     match /users/{userId} {
-      // Eigenes Profil lesen (auch wenn gelöscht, damit die App den Hinweis zeigen kann); Trainer liest alle.
-      allow read: if signedIn() && (request.auth.uid == userId || isTrainer());
-      // Eigenes Profil beim ersten Login: Sportler immer, Trainer nur mit dem Bootstrap-Benutzernamen "trainer".
+      // Eigenes Profil lesen (auch wenn gelöscht, damit die App den Hinweis zeigen kann);
+      // Trainer und Admin lesen alle Profile.
+      allow read: if signedIn() && (request.auth.uid == userId || isTrainer() || isAdmin());
+
+      // Eigenes Profil beim ersten Login bzw. bei der Registrierung:
+      // Sportler immer, Trainer nur mit dem Bootstrap-Benutzernamen "trainer",
+      // Admin nur mit dem festen Benutzernamen "admin1".
       allow create: if signedIn() && request.auth.uid == userId && (
           request.resource.data.role == 'athlet'
           || (request.resource.data.role == 'trainer' && request.resource.data.username == 'trainer')
+          || (request.resource.data.role == 'admin' && request.resource.data.username == 'admin1')
         );
-      // Trainer legt weitere Konten an, ändert Rollen/Namen und löscht Konten.
-      allow update, delete: if isTrainer();
+
+      // Trainer legt Konten an, ändert Namen/Passwörter und löscht Konten – aber nie Admin-Konten.
+      // Admin darf nur die Rolle von Sportlern/Trainern auf "trainer" oder "athlet" ändern.
+      allow update: if (isTrainer() && resource.data.role != 'admin')
+        || (isAdmin()
+            && resource.data.role != 'admin'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+            && request.resource.data.role in ['trainer', 'athlet']);
+
+      allow delete: if isTrainer() && resource.data.role != 'admin';
     }
 
     // Übungskatalog: alle aktiven Konten lesen, nur Trainer schreiben
@@ -66,7 +84,7 @@ service cloud.firestore {
 
     // Alles andere ist gesperrt
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: false;
     }
   }
 }

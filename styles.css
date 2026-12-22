@@ -577,6 +577,12 @@ input[type="checkbox"]:hover { transform: scale(1.08); }
 .pw-form .hint { flex-basis: 100%; }
 .account-head .row-actions { flex-wrap: wrap; justify-content: flex-end; }
 
+/* Admin: Rolle zuweisen */
+.role-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.role-row-info { flex: 1 1 160px; min-width: 0; }
+.role-row .role-select { flex: none; width: auto; min-width: 150px; margin-left: auto; }
+.role-row .chip { flex: none; margin-left: auto; }
+
 .deleted-block { margin-top: 22px; padding-top: 4px; border-top: 2px solid var(--black); }
 .sub-title { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .deleted-block > .muted { margin-bottom: 6px; }

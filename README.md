@@ -20,7 +20,12 @@ Statische Website (HTML/CSS/JS) für **GitHub Pages**, Login und Datenbank laufe
 - Aufgaben abhaken und eigene Notizen hinterlassen
 - Eigene Ausdauereinheiten eintragen (Laufen, Fahrradfahren, Kondition, Schwimmen, Sonstiges)
 
-**Registrierung:** Auf der Anmeldeseite gibt es „Jetzt registrieren“. Neue Konten bekommen immer die Rolle *Sportler* und erscheinen danach automatisch in der Kontenliste des Trainers. Die Trainer-Rolle kann niemand selbst vergeben. Der Trainer kann Konten weiterhin selbst anlegen.
+**Admin**
+- Festes Konto: Benutzername `Admin1` (Groß-/Kleinschreibung egal), Passwort `Admin!`. Die App legt es beim ersten Laden der Seite automatisch in Firebase an, falls es fehlt (dazu muss in Firebase *E-Mail/Passwort* aktiv sein und `firestore.rules` muss veröffentlicht sein).
+- Sieht unter *Benutzer* alle Konten und setzt für jedes Konto die Rolle *Sportler* oder *Trainer*.
+- Admin-Konten selbst können nicht geändert oder gelöscht werden.
+
+**Registrierung:** Auf der Anmeldeseite gibt es „Jetzt registrieren“. Neue Konten starten als *Sportler* und erscheinen danach automatisch in der Benutzerliste. Der Admin kann die Rolle auf *Trainer* ändern. Der Trainer kann Konten weiterhin selbst anlegen.
 
 ## Einrichtung (einmalig)
 

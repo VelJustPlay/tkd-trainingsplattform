@@ -99,8 +99,10 @@ function taskMeta(t) {
   return [main, t.category].filter(Boolean).join(" · ");
 }
 
+const isAdmin = () => state.profile && state.profile.role === "admin";
 const isTrainer = () => state.profile && state.profile.role === "trainer";
 const isDeleted = (u) => u && u.deleted === true;
+const roleLabel = (role) => (role === "admin" ? "Admin" : role === "trainer" ? "Trainer" : "Sportler");
 const athletesOnly = () => state.users.filter((u) => u.role === "athlet" && !isDeleted(u));
 
 function authErrorMessage(err) {
@@ -135,6 +137,9 @@ function init() {
   appEl.addEventListener("click", onClick);
   appEl.addEventListener("change", onChange);
   appEl.addEventListener("submit", onSubmit);
+
+  // Festes Admin-Konto (Benutzername "Admin1", Passwort "Admin!") anlegen, falls es noch fehlt.
+  fb.ensureAdminAccount().catch((err) => console.warn("Admin-Konto konnte nicht geprüft werden:", err));
 
   fb.onAuthChange(async (user) => {
     if (!user) {
@@ -184,7 +189,7 @@ function resetData() {
 async function enterApp() {
   resetData();
   state.weekStart = startOfWeek(new Date());
-  state.view = isTrainer() ? "uebersicht" : "woche";
+  state.view = isAdmin() ? "benutzer" : isTrainer() ? "uebersicht" : "woche";
   renderShell();
   await loadView();
   renderView();
@@ -233,6 +238,8 @@ async function loadView() {
     } else if (state.view === "sportler") {
       state.users = await fb.listUsers();
       state.assignments = await fb.listAllAssignments();
+    } else if (state.view === "benutzer") {
+      state.users = await fb.listUsers();
     }
   } catch (err) {
     console.error(err);
@@ -365,6 +372,14 @@ async function onChange(e) {
     } else if (t.dataset.change === "cardio-filter") {
       state.cardioFilter = t.value;
       renderView();
+    } else if (t.dataset.change === "user-role") {
+      const role = t.value === "trainer" ? "trainer" : "athlet";
+      const name = t.dataset.name || "";
+      await runAction(async () => {
+        await fb.updateUserRole(t.dataset.id, role);
+        state.flash = { type: "ok", text: `${name} ist jetzt ${roleLabel(role)}.` };
+        await refresh();
+      });
     }
   }
 }
@@ -673,6 +688,7 @@ function renderLogin(errorText) {
         <input name="password" type="password" autocomplete="new-password" placeholder="Mindestens 6 Zeichen" required>
       </label>
       ${state.registerError ? `<div class="alert" role="alert">${esc(state.registerError)}</div>` : ""}
+      <p class="hint">Neue Konten starten als Sportler. Der Admin kann die Rolle später auf Trainer ändern.</p>
       <button class="btn btn-primary btn-block" type="submit">Konto erstellen</button>
     </form>
     <p class="auth-foot">Du hast schon ein Konto? <button class="link-btn" type="button" data-action="auth-mode" data-mode="login">Anmelden</button></p>`;
@@ -702,6 +718,7 @@ function renderLogin(errorText) {
 /* ---------- Rahmen ---------- */
 
 function navItems() {
+  if (isAdmin()) return [["benutzer", "Benutzer"]];
   if (isTrainer()) {
     return [
       ["uebersicht", "Übersicht"],
@@ -718,7 +735,7 @@ function navItems() {
 }
 
 function renderShell() {
-  const home = isTrainer() ? "uebersicht" : "woche";
+  const home = isAdmin() ? "benutzer" : isTrainer() ? "uebersicht" : "woche";
   appEl.innerHTML = `
     <header class="topbar">
       <div class="topbar-inner">
@@ -730,7 +747,7 @@ function renderShell() {
           ${navItems().map(([v, l]) => `<button class="nav-item ${state.view === v ? "is-active" : ""}" data-action="nav" data-view="${v}">${l}</button>`).join("")}
         </nav>
         <div class="userbox">
-          <span class="user-role">${isTrainer() ? "Trainer" : "Sportler"}</span>
+          <span class="user-role">${roleLabel(state.profile.role)}</span>
           <span class="user-name">${esc(state.profile.name)}</span>
           <button class="btn btn-ghost btn-sm" data-action="logout">Abmelden</button>
         </div>
@@ -743,7 +760,9 @@ function renderView() {
   const el = document.getElementById("view");
   if (!el) return;
   let html = "";
-  if (isTrainer()) {
+  if (isAdmin()) {
+    if (state.view === "benutzer") html = viewAdminUsers();
+  } else if (isTrainer()) {
     if (state.view === "uebersicht") html = viewOverviewTrainer();
     else if (state.view === "plan") html = viewPlanTrainer();
     else if (state.view === "uebungen") html = viewExercisesTrainer();
@@ -1192,6 +1211,16 @@ function viewAccountsTrainer() {
                 const tasks = state.assignments.filter((a) => a.athleteId === u.id && a.date >= from && a.date <= to);
                 progressText = ` · Diese Woche ${tasks.filter((a) => a.done).length}/${tasks.length} Aufgaben`;
               }
+              if (u.role === "admin") {
+                return `<div class="account-row">
+                  <div class="account-head">
+                    <div>
+                      <div class="log-title">${esc(u.name)} <span class="tag">@${esc(u.username)}</span></div>
+                      <div class="log-meta">Admin-Konto · wird vom Admin verwaltet</div>
+                    </div>
+                  </div>
+                </div>`;
+              }
               const own = u.id === state.profile.id;
               return `<div class="account-row">
                 <div class="account-head">
@@ -1237,4 +1266,48 @@ function viewAccountsTrainer() {
         </div>` : ""}
       </section>
     </div>`;
+}
+
+/* ---------- Admin: Benutzer und Rollen ---------- */
+
+function viewAdminUsers() {
+  const accounts = state.users.filter((u) => !isDeleted(u));
+  const trainerCount = accounts.filter((u) => u.role === "trainer").length;
+  const athleteCount = accounts.filter((u) => u.role === "athlet").length;
+  return `
+    <section class="page-head">
+      <div>
+        <div class="eyebrow">Admin</div>
+        <h1>Benutzer</h1>
+      </div>
+    </section>
+    <section class="stats-row">
+      <div class="stat"><div class="stat-value">${accounts.length}</div><div class="stat-label">Konten</div></div>
+      <div class="stat"><div class="stat-value">${trainerCount}</div><div class="stat-label">Trainer</div></div>
+      <div class="stat"><div class="stat-value">${athleteCount}</div><div class="stat-label">Sportler</div></div>
+    </section>
+    <section class="card">
+      <h2 class="card-title">Alle Benutzer <span class="count">${accounts.length}</span></h2>
+      ${accounts.length
+        ? accounts.map(adminUserRow).join("")
+        : '<p class="muted small">Noch keine Konten.</p>'}
+      <p class="muted small" style="margin-top:16px">Die Rolle wird sofort gespeichert. Ein bereits angemeldeter Benutzer muss die Seite neu laden, damit er die neue Ansicht sieht.</p>
+    </section>`;
+}
+
+function adminUserRow(u) {
+  const isAdminRow = u.role === "admin";
+  const own = u.id === state.profile.id;
+  return `<div class="account-row role-row">
+    <div class="role-row-info">
+      <div class="log-title">${esc(u.name)} <span class="tag">@${esc(u.username)}</span></div>
+      <div class="log-meta">${isAdminRow ? "Admin-Konto" : "Rolle wählen"}${own ? " · das bist du" : ""}</div>
+    </div>
+    ${isAdminRow
+      ? '<span class="chip chip-done">Admin</span>'
+      : `<select class="role-select" data-change="user-role" data-id="${u.id}" data-name="${esc(u.name)}" aria-label="Rolle für ${esc(u.name)}">
+          <option value="athlet" ${u.role === "athlet" ? "selected" : ""}>Sportler</option>
+          <option value="trainer" ${u.role === "trainer" ? "selected" : ""}>Trainer</option>
+        </select>`}
+  </div>`;
 }

@@ -32,6 +32,11 @@ export const isConfigured = Boolean(cfg.apiKey && cfg.authDomain && cfg.projectI
 export const EMAIL_DOMAIN = appCfg.emailDomain || "taekwondo.local";
 export const BOOTSTRAP_TRAINER = normalizeUsername(appCfg.bootstrapTrainer || "trainer");
 
+// Festes Admin-Konto. Wird beim Laden der Seite automatisch angelegt, falls es noch nicht existiert.
+// Der Benutzername muss zu firestore.rules passen (dort ist "admin1" fest eingetragen).
+export const ADMIN_USERNAME = "admin1";
+export const ADMIN_PASSWORD = "Admin!";
+
 let app = null;
 let auth = null;
 let db = null;
@@ -140,6 +145,48 @@ export async function createAccount({ name, username, password, role }) {
     });
     return uid;
   });
+}
+
+/*
+ * Admin-Konto sicherstellen:
+ * Legt "admin1" mit dem Passwort "Admin!" an, falls es in Firebase Authentication noch fehlt,
+ * und schreibt das Profil mit der Rolle "admin". Läßt das Konto sonst unverändert.
+ */
+export async function ensureAdminAccount() {
+  const email = usernameToEmail(ADMIN_USERNAME);
+  return withSecondaryAuth(async (sa) => {
+    let uid = null;
+    try {
+      const cred = await createUserWithEmailAndPassword(sa, email, ADMIN_PASSWORD);
+      uid = cred.user.uid;
+    } catch (err) {
+      if (!err || err.code !== "auth/email-already-in-use") return false;
+      // Konto gibt es schon: mit dem Admin-Passwort anmelden, um die Benutzer-ID zu bekommen.
+      try {
+        const cred = await signInWithEmailAndPassword(sa, email, ADMIN_PASSWORD);
+        uid = cred.user.uid;
+      } catch (err2) {
+        return false; // anderes Passwort gesetzt – nichts überschreiben
+      }
+    }
+    const ref = doc(db, "users", uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        username: ADMIN_USERNAME,
+        name: "Admin",
+        role: "admin",
+        email,
+        createdAt: serverTimestamp()
+      });
+    }
+    return true;
+  });
+}
+
+// Rolle eines Kontos ändern (nur Admin; die Firestore-Regeln erlauben nur "trainer" oder "athlet").
+export function updateUserRole(userId, role) {
+  return updateDoc(doc(db, "users", userId), { role });
 }
 
 export function changePassword(username, currentPassword, newPassword) {
