@@ -9,12 +9,12 @@
  * Hinweis: Diese Werte sind nicht geheim. Der Schutz der Daten kommt aus den Firestore-Regeln.
  */
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyCNkR7BGdgpN_x2pplbsDtjRlNYwffBP_E",
+  authDomain: "taekwondo-f9867.firebaseapp.com",
+  projectId: "taekwondo-f9867",
+  storageBucket: "taekwondo-f9867.firebasestorage.app",
+  messagingSenderId: "946145387924",
+  appId: "1:946145387924:web:99fdb9d87df45471e71b81"
 };
 
 /*
