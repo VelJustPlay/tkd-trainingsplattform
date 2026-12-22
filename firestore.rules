@@ -21,16 +21,18 @@ service cloud.firestore {
     }
 
     // Angemeldet und Konto nicht gelöscht.
+    // .get() mit Standardwert, weil "deleted" bei neuen Profilen fehlt und ein direkter
+    // Zugriff auf ein fehlendes Feld die Regel abbrechen wuerde.
     function isActive() {
-      return hasProfile() && myProfile().deleted != true;
+      return hasProfile() && myProfile().get('deleted', false) != true;
     }
 
     function isAdmin() {
-      return isActive() && myProfile().role == 'admin';
+      return isActive() && myProfile().get('role', '') == 'admin';
     }
 
     function isTrainer() {
-      return isActive() && myProfile().role == 'trainer';
+      return isActive() && myProfile().get('role', '') == 'trainer';
     }
 
     // Profile / Rollen
@@ -89,7 +91,7 @@ service cloud.firestore {
 
     // Alles andere ist gesperrt
     match /{document=**} {
-      allow read, write: false;
+      allow read, write: if false;
     }
   }
 }
