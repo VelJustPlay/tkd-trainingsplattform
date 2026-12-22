@@ -15,11 +15,12 @@ Statische Website (HTML/CSS/JS) für **GitHub Pages**, Login und Datenbank laufe
 - Ausdauertraining für alle Sportler eintragen und einsehen
 
 **Sportler**
+- Eigenes Konto auf der Anmeldeseite registrieren (Name, Benutzername, Passwort)
 - Persönlicher Wochenkalender (Mo–So) mit den eigenen Aufgaben
 - Aufgaben abhaken und eigene Notizen hinterlassen
 - Eigene Ausdauereinheiten eintragen (Laufen, Fahrradfahren, Kondition, Schwimmen, Sonstiges)
 
-Es gibt keine öffentliche Registrierung. Konten legt nur der Trainer an.
+**Registrierung:** Auf der Anmeldeseite gibt es „Jetzt registrieren“. Neue Konten bekommen immer die Rolle *Sportler* und erscheinen danach automatisch in der Kontenliste des Trainers. Die Trainer-Rolle kann niemand selbst vergeben. Der Trainer kann Konten weiterhin selbst anlegen.
 
 ## Einrichtung (einmalig)
 

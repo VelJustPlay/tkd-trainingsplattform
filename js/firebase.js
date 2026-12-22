@@ -70,21 +70,41 @@ export function logout() {
   return signOut(auth);
 }
 
+// Merkt sich Name und Benutzername einer Selbst-Registrierung, bis das Profil angelegt ist.
+let pendingProfile = null;
+
+// Selbst-Registrierung: Konto mit Benutzername und Passwort anlegen.
+// Danach ist man direkt angemeldet und bekommt die Rolle "Sportler".
+export async function register({ name, username, password }) {
+  pendingProfile = { name, username: normalizeUsername(username) };
+  try {
+    return await createUserWithEmailAndPassword(auth, usernameToEmail(username), password);
+  } catch (err) {
+    pendingProfile = null;
+    throw err;
+  }
+}
+
 // Legt beim ersten Login automatisch ein Profil an.
 export async function ensureProfile(user) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) return { id: snap.id, ...snap.data() };
+  if (snap.exists()) {
+    pendingProfile = null;
+    return { id: snap.id, ...snap.data() };
+  }
 
-  const username = normalizeUsername((user.email || "").split("@")[0]);
-  const isTrainer = username === BOOTSTRAP_TRAINER;
+  const reg = pendingProfile;
+  const username = reg ? reg.username : normalizeUsername((user.email || "").split("@")[0]);
+  const isTrainer = !reg && username === BOOTSTRAP_TRAINER;
   const profile = {
     username,
-    name: isTrainer ? "Trainer" : username,
+    name: reg && reg.name ? reg.name : isTrainer ? "Trainer" : username,
     role: isTrainer ? "trainer" : "athlet",
     email: user.email || "",
     createdAt: serverTimestamp()
   };
+  pendingProfile = null;
   await setDoc(ref, profile);
   return { id: user.uid, ...profile };
 }

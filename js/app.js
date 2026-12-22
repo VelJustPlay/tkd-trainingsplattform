@@ -25,7 +25,11 @@ const state = {
   flash: null,
   loginError: "",
   loginUsername: "",
-  loginNotice: ""
+  loginNotice: "",
+  authMode: "login",
+  registerError: "",
+  registerName: "",
+  registerUsername: ""
 };
 
 /* ---------- Helfer ---------- */
@@ -135,6 +139,8 @@ function init() {
   fb.onAuthChange(async (user) => {
     if (!user) {
       state.profile = null;
+      state.authMode = "login";
+      state.registerError = "";
       const notice = state.loginNotice || "";
       state.loginNotice = "";
       renderLogin(notice);
@@ -156,6 +162,10 @@ function init() {
     }
     state.loginError = "";
     state.loginUsername = "";
+    state.registerError = "";
+    state.registerName = "";
+    state.registerUsername = "";
+    state.authMode = "login";
     await enterApp();
   });
 }
@@ -249,6 +259,13 @@ async function onClick(e) {
   const id = el.dataset.id;
 
   if (action === "logout") { await fb.logout(); return; }
+  if (action === "auth-mode") {
+    state.authMode = el.dataset.mode === "register" ? "register" : "login";
+    state.loginError = "";
+    state.registerError = "";
+    renderLogin();
+    return;
+  }
   if (action === "flash-close") { state.flash = null; renderView(); return; }
   if (action === "nav") {
     const v = el.dataset.view;
@@ -361,6 +378,10 @@ async function onSubmit(e) {
 
   if (kind === "login") {
     await handleLogin(fd);
+    return;
+  }
+  if (kind === "register") {
+    await handleRegister(fd);
     return;
   }
 
@@ -505,6 +526,38 @@ async function onSubmit(e) {
   }
 }
 
+async function handleRegister(fd) {
+  const name = String(fd.get("name") || "").trim();
+  const username = fb.normalizeUsername(fd.get("username"));
+  const password = String(fd.get("password") || "");
+  state.registerName = name;
+  state.registerUsername = username;
+  state.registerError = "";
+  if (!name) {
+    state.registerError = "Bitte gib deinen Namen ein.";
+    renderLogin();
+    return;
+  }
+  if (!fb.isValidUsername(username)) {
+    state.registerError = "Benutzername: 3–30 Zeichen, nur Kleinbuchstaben, Zahlen, Punkt, Bindestrich oder Unterstrich.";
+    renderLogin();
+    return;
+  }
+  if (password.length < 6) {
+    state.registerError = "Das Passwort muss mindestens 6 Zeichen haben.";
+    renderLogin();
+    return;
+  }
+  try {
+    await fb.register({ name, username, password });
+    // Danach meldet Firebase automatisch an; onAuthChange übernimmt den Rest.
+  } catch (err) {
+    console.error(err);
+    state.registerError = authErrorMessage(err);
+    renderLogin();
+  }
+}
+
 async function handleLogin(fd) {
   const username = String(fd.get("username") || "").trim();
   const password = String(fd.get("password") || "");
@@ -591,29 +644,59 @@ function renderSetup() {
 
 function renderLogin(errorText) {
   if (errorText) state.loginError = errorText;
+  const reg = state.authMode === "register";
+  const error = reg ? state.registerError : state.loginError;
+
+  const loginForm = `
+    <form data-form="login" class="form-stack" novalidate>
+      <label class="field"><span>Benutzername</span>
+        <input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(state.loginUsername || "")}" required>
+      </label>
+      <label class="field"><span>Passwort</span>
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      ${state.loginError ? `<div class="alert" role="alert">${esc(state.loginError)}</div>` : ""}
+      <button class="btn btn-primary btn-block" type="submit">Anmelden</button>
+    </form>
+    <p class="auth-foot">Noch kein Konto? <button class="link-btn" type="button" data-action="auth-mode" data-mode="register">Jetzt registrieren</button></p>`;
+
+  const registerForm = `
+    <form data-form="register" class="form-stack" novalidate>
+      <label class="field"><span>Name</span>
+        <input name="name" type="text" maxlength="60" autocomplete="name" value="${esc(state.registerName || "")}" placeholder="Vor- und Nachname" required>
+      </label>
+      <label class="field"><span>Benutzername</span>
+        <input name="username" type="text" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(state.registerUsername || "")}" placeholder="z. B. lena" required>
+        <small class="hint">3–30 Zeichen: Kleinbuchstaben, Zahlen, Punkt, Bindestrich, Unterstrich.</small>
+      </label>
+      <label class="field"><span>Passwort</span>
+        <input name="password" type="password" autocomplete="new-password" placeholder="Mindestens 6 Zeichen" required>
+      </label>
+      ${state.registerError ? `<div class="alert" role="alert">${esc(state.registerError)}</div>` : ""}
+      <button class="btn btn-primary btn-block" type="submit">Konto erstellen</button>
+    </form>
+    <p class="auth-foot">Du hast schon ein Konto? <button class="link-btn" type="button" data-action="auth-mode" data-mode="login">Anmelden</button></p>`;
+
   appEl.innerHTML = `
     <div class="auth-screen">
       <div class="auth-card">
         <div class="auth-brand"><img class="auth-logo" src="assets/logo.png" alt="Logo TKD Marchtrenk"></div>
-        <h1 class="auth-title">Trainingsplattform</h1>
-        <p class="auth-sub">Privater Bereich für Trainer und Sportler.</p>
-        <form data-form="login" class="form-stack" novalidate>
-          <label class="field"><span>Benutzername</span>
-            <input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(state.loginUsername || "")}" required>
-          </label>
-          <label class="field"><span>Passwort</span>
-            <input name="password" type="password" autocomplete="current-password" required>
-          </label>
-          ${state.loginError ? `<div class="alert" role="alert">${esc(state.loginError)}</div>` : ""}
-          <button class="btn btn-primary btn-block" type="submit">Anmelden</button>
-        </form>
-        <p class="auth-foot">Zugangsdaten erhältst du von deinem Trainer.</p>
+        <h1 class="auth-title">${reg ? "Konto erstellen" : "Trainingsplattform"}</h1>
+        <p class="auth-sub">${reg ? "Registriere dich mit Benutzername und Passwort." : "Privater Bereich für Trainer und Sportler."}</p>
+        ${reg ? registerForm : loginForm}
       </div>
     </div>`;
-  const userInput = appEl.querySelector('input[name="username"]');
-  const pwInput = appEl.querySelector('input[name="password"]');
-  if (userInput && pwInput && !state.loginUsername && !state.loginError) userInput.focus();
-  else if (pwInput && state.loginError) pwInput.focus();
+
+  // Fokus sinnvoll setzen
+  if (reg) {
+    if (state.registerError) appEl.querySelector('input[name="password"]')?.focus();
+    else if (!state.registerName) appEl.querySelector('input[name="name"]')?.focus();
+  } else {
+    const userInput = appEl.querySelector('input[name="username"]');
+    const pwInput = appEl.querySelector('input[name="password"]');
+    if (userInput && pwInput && !state.loginUsername && !error) userInput.focus();
+    else if (pwInput && error) pwInput.focus();
+  }
 }
 
 /* ---------- Rahmen ---------- */
@@ -1097,7 +1180,7 @@ function viewAccountsTrainer() {
             </select>
           </label>
           <div class="form-actions"><button class="btn btn-primary" type="submit">Konto anlegen</button></div>
-          <p class="muted small">Gib Benutzername und Passwort persönlich weiter. Eine öffentliche Registrierung gibt es nicht.</p>
+          <p class="muted small">Gib Benutzername und Passwort persönlich weiter, oder der Sportler registriert sich selbst auf der Anmeldeseite.</p>
         </form>
       </section>
       <section class="card">

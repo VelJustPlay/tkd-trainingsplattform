@@ -672,6 +672,22 @@ input[type="checkbox"]:hover { transform: scale(1.08); }
 .auth-sub { margin-bottom: 24px; font-size: 14px; color: var(--gray-600); text-align: center; }
 .auth-foot { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--gray-200); font-size: 13px; color: var(--gray-600); text-align: center; }
 
+.link-btn {
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 2px 4px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--black);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.link-btn:hover { opacity: 0.6; }
+
 .setup-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
 
 /* ---------- Kleinere Bildschirme ---------- */
