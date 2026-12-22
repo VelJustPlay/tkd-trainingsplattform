@@ -1,8 +1,11 @@
 rules_version = '2';
 
 // Firestore-Regeln für die TKD-Trainingsplattform
-// Rollen: "admin" (darf Rollen von Konten setzen), "trainer" (darf alles außer Admin-Konten),
-//         "athlet" (nur eigene Daten, Aufgabe abhaken + Notiz).
+// Rollen:
+//   "admin"   – höchste Rolle: darf alles wie ein Trainer und zusätzlich Rollen
+//               vergeben, Trainer-Konten verwalten und löschen. Admin-Konten sind geschützt.
+//   "trainer" – verwaltet Übungen, Wochenpläne, Ausdauer, Kontrolle und Sportler-Konten.
+//   "athlet"  – sieht nur eigene Aufgaben, Ausdauer und das eigene Profil, reicht Aufgaben ein.
 // Gelöschte Konten (users/{uid}.deleted == true) haben keinen Zugriff mehr auf Daten.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,8 +24,7 @@ service cloud.firestore {
     }
 
     // Angemeldet und Konto nicht gelöscht.
-    // .get() mit Standardwert, weil "deleted" bei neuen Profilen fehlt und ein direkter
-    // Zugriff auf ein fehlendes Feld die Regel abbrechen wuerde.
+    // .get() mit Standardwert, weil "deleted" bei neuen Profilen fehlt.
     function isActive() {
       return hasProfile() && myProfile().get('deleted', false) != true;
     }
@@ -35,58 +37,78 @@ service cloud.firestore {
       return isActive() && myProfile().get('role', '') == 'trainer';
     }
 
+    // Admin oder Trainer.
+    function isStaff() {
+      return isAdmin() || isTrainer();
+    }
+
     // Profile / Rollen
     match /users/{userId} {
-      // Eigenes Profil lesen (auch wenn gelöscht, damit die App den Hinweis zeigen kann);
-      // Trainer und Admin lesen alle Profile.
-      allow read: if signedIn() && (request.auth.uid == userId || isTrainer() || isAdmin());
+      // Eigenes Profil lesen; Admin und Trainer lesen alle Profile.
+      allow read: if signedIn() && (request.auth.uid == userId || isStaff());
 
-      // 1) Trainer legt Profile für neue Konten an (nur Sportler oder Trainer).
-      // 2) Eigenes Profil beim ersten Login bzw. bei der Registrierung:
-      //    Sportler immer, Trainer nur mit dem Bootstrap-Benutzernamen "trainer",
-      //    Admin nur mit dem festen Benutzernamen "admin1".
-      allow create: if (isTrainer() && request.resource.data.role in ['trainer', 'athlet'])
+      // 1) Admin legt Profile für jedes Konto an (auch Admin-Konten).
+      // 2) Trainer legt Profile für Sportler und Trainer an.
+      // 3) Eigenes Profil beim ersten Login: Sportler immer, Trainer nur mit dem
+      //    Bootstrap-Benutzernamen "trainer", Admin nur mit dem festen Benutzernamen "admin1".
+      allow create: if (isAdmin() && request.resource.data.role in ['admin', 'trainer', 'athlet'])
+        || (isTrainer() && request.resource.data.role in ['trainer', 'athlet'])
         || (signedIn() && request.auth.uid == userId && (
               request.resource.data.role == 'athlet'
               || (request.resource.data.role == 'trainer' && request.resource.data.username == 'trainer')
               || (request.resource.data.role == 'admin' && request.resource.data.username == 'admin1')
             ));
 
-      // Trainer ändern Konten (Name, Rolle Sportler/Trainer, gelöscht-Flag) und löschen Konten –
-      // aber nie Admin-Konten und nie in die Admin-Rolle.
-      // Admin darf nur die Rolle von Sportlern/Trainern auf "trainer" oder "athlet" ändern.
-      allow update: if (isTrainer()
+      // Admin ändert alle Konten außer Admin-Konten (z. B. Rolle Sportler/Trainer).
+      // Trainer ändert Sportler-Konten (Rolle bleibt Sportler) und das eigene Konto (Rolle bleibt gleich).
+      // Admin-Konten können nicht geändert werden.
+      allow update: if (isAdmin()
             && resource.data.role != 'admin'
             && request.resource.data.role in ['trainer', 'athlet'])
-        || (isAdmin()
-            && resource.data.role != 'admin'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
-            && request.resource.data.role in ['trainer', 'athlet']);
+        || (isTrainer() && resource.data.role == 'athlet' && request.resource.data.role == 'athlet')
+        || (isTrainer() && request.auth.uid == userId && request.resource.data.role == resource.data.role);
 
-      allow delete: if isTrainer() && resource.data.role != 'admin';
+      // Admin löscht alle Konten außer Admin-Konten. Trainer löscht nur Sportler-Konten.
+      allow delete: if (isAdmin() && resource.data.role != 'admin')
+        || (isTrainer() && resource.data.role == 'athlet');
     }
 
-    // Übungskatalog: alle aktiven Konten lesen, nur Trainer schreiben
+    // Übungskatalog: alle aktiven Konten lesen, nur Admin/Trainer schreiben.
     match /exercises/{exerciseId} {
       allow read: if isActive();
-      allow write: if isTrainer();
+      allow write: if isStaff();
     }
 
     // Aufgaben (Wochenplan)
     match /assignments/{assignmentId} {
-      allow read: if isTrainer() || (isActive() && resource.data.athleteId == request.auth.uid);
-      allow create, delete: if isTrainer();
-      allow update: if isTrainer()
+      allow read: if isStaff() || (isActive() && resource.data.athleteId == request.auth.uid);
+      allow create, delete: if isStaff();
+      // Admin/Trainer: alles (bestätigen, ablehnen, verschieben, bearbeiten).
+      // Sportler: eigene offene oder abgelehnte Aufgabe einreichen (nur Bericht + Status).
+      allow update: if isStaff()
         || (isActive()
             && resource.data.athleteId == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneAt', 'athleteNote']));
+            && resource.data.status in ['offen', 'abgelehnt']
+            && request.resource.data.status == 'eingereicht'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['athleteNote', 'status', 'submittedAt']));
     }
 
-    // Ausdauereinheiten
+    // Zugewiesene Ausdauereinheiten
+    match /cardioTasks/{taskId} {
+      allow read: if isStaff() || (isActive() && resource.data.athleteId == request.auth.uid);
+      allow create, delete: if isStaff();
+      // Sportler: eigene Einheit nur als erledigt markieren (done, doneAt).
+      allow update: if isStaff()
+        || (isActive()
+            && resource.data.athleteId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneAt']));
+    }
+
+    // Selbst dokumentierte Ausdauereinheiten
     match /cardio/{entryId} {
-      allow read: if isTrainer() || (isActive() && resource.data.athleteId == request.auth.uid);
-      allow create: if isTrainer() || (isActive() && request.resource.data.athleteId == request.auth.uid);
-      allow update, delete: if isTrainer() || (isActive() && resource.data.athleteId == request.auth.uid);
+      allow read: if isStaff() || (isActive() && resource.data.athleteId == request.auth.uid);
+      allow create: if isStaff() || (isActive() && request.resource.data.athleteId == request.auth.uid);
+      allow update, delete: if isStaff() || (isActive() && resource.data.athleteId == request.auth.uid);
     }
 
     // Alles andere ist gesperrt

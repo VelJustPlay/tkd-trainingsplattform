@@ -1,31 +1,35 @@
 # TKD Trainingsplattform
 
-Kleine, private Trainingsplattform für einen Taekwondo-Verein (ca. 5 Sportler).
-Statische Website (HTML/CSS/JS) für **GitHub Pages**, Login und Datenbank laufen über **Firebase** (Authentication + Firestore).
+Kleine, private Trainingsplattform für einen Taekwondo-Verein (ein Trainer, ca. 5 Sportler).
+Statische Website (HTML/CSS/JS) für **GitHub Pages**. Login und Datenbank laufen über **Firebase** (Authentication + Firestore).
+
+## Rollen
+
+- **Admin** – höchste Rolle. Hat alle Rechte eines Trainers und zusätzlich: sieht alle Konten, setzt für jeden Sportler und Trainer die Rolle *Sportler* oder *Trainer*, legt Trainer-Konten an, ändert Passwörter und löscht Trainer-Konten. Admin-Konten selbst sind geschützt.
+- **Trainer** – verwaltet Übungen, Wochenpläne, Ausdauer, Kontrolle und Sportler-Konten.
+- **Sportler** – sieht nur die eigenen Aufgaben, die eigene Ausdauer und das eigene Profil.
+
+Festes Admin-Konto: Benutzername `Admin1` (Groß-/Kleinschreibung egal), Passwort `Admin!`. Die App legt es beim Laden der Seite automatisch an, falls es fehlt.
 
 ## Funktionen
 
-**Trainer**
-- Konten für Sportler und Trainer anlegen (Benutzername + Passwort, Rollen: Trainer/Sportler)
-- Passwort eines Kontos ändern
-- Konto löschen – für jedes Konto (auch das eigene). Dafür ist das geheime Passwort nötig (in `js/app.js` als `ADMIN_SECRET` hinterlegt)
-- Übungen erstellen, bearbeiten, löschen (Titel, Kategorie, Beschreibung)
-- Wochenplan je Sportler: Übungen auf Wochentage verteilen (Sätze, Wiederholungen, Hinweis), Vorwoche übernehmen
-- Gesamtübersicht: Fortschritt aller Sportler pro Woche, erledigte/offene Aufgaben, Notizen der Sportler, Ausdauereinheiten
-- Ausdauertraining für alle Sportler eintragen und einsehen
+**Admin und Trainer**
+- Übersicht über alle Sportler: Fortschritt der Woche, Status der Aufgaben, eingereichte Berichte, Ausdauereinheiten
+- Wochenkalender je Sportler: Aufgaben direkt im Kalender anlegen (auch für mehrere Wochen), bearbeiten, verschieben (Datum ändern), löschen, Vorwoche übernehmen
+- Übungskatalog: Name, Kategorie (Taekwondo, Kraft, Technik, Beweglichkeit, Kondition, Sonstiges), Beschreibung, Wiederholungen, Dauer, Ausführung
+- Kontrolle: eingereichte Aufgaben ansehen (Sportler, Übung, Bericht) und bestätigen, ablehnen oder mit Kommentar zurückschicken. Abgelehnte Aufgaben kann der Sportler erneut einreichen.
+- Ausdauer: Einheiten zuweisen (Art, Datum, Ziel, Hinweis), zugewiesene und selbst eingetragene Einheiten aller Sportler sehen
+- Konten: Konten für Sportler/Trainer anlegen, Passwort ändern, Konto samt Daten löschen (nicht das eigene). Der Admin legt auch Trainer an und setzt für jedes Konto die Rolle Sportler oder Trainer.
 
 **Sportler**
-- Eigenes Konto auf der Anmeldeseite registrieren (Name, Benutzername, Passwort)
-- Persönlicher Wochenkalender (Mo–So) mit den eigenen Aufgaben
-- Aufgaben abhaken und eigene Notizen hinterlassen
-- Eigene Ausdauereinheiten eintragen (Laufen, Fahrradfahren, Kondition, Schwimmen, Sonstiges)
+- Persönlicher Wochenkalender Montag bis Sonntag mit den eigenen Aufgaben und Status
+- Aufgabe öffnen, Bericht schreiben, „Erledigt“ anhaken und an den Trainer senden; nach einer Ablehnung überarbeiten und erneut einreichen
+- Ausdauer: eigene Einheiten dokumentieren (Trainingsart, Datum, Dauer, Distanz, Kommentar), zugewiesene Einheiten abhaken
 
-**Admin**
-- Festes Konto: Benutzername `Admin1` (Groß-/Kleinschreibung egal), Passwort `Admin!`. Die App legt es beim ersten Laden der Seite automatisch in Firebase an, falls es fehlt (dazu muss in Firebase *E-Mail/Passwort* aktiv sein und `firestore.rules` muss veröffentlicht sein).
-- Sieht unter *Benutzer* alle Konten und setzt für jedes Konto die Rolle *Sportler* oder *Trainer*.
-- Admin-Konten selbst können nicht geändert oder gelöscht werden.
+**Status einer Aufgabe:** Geplant, Offen, Eingereicht, Bestätigt, Abgelehnt.
+„Geplant“ ist eine offene Aufgabe mit Datum in der Zukunft; „Offen“ ist sie ab dem Tag selbst.
 
-**Registrierung:** Auf der Anmeldeseite gibt es „Jetzt registrieren“. Neue Konten starten als *Sportler* und erscheinen danach automatisch in der Benutzerliste. Der Admin kann die Rolle auf *Trainer* ändern. Der Trainer kann Konten weiterhin selbst anlegen.
+**Keine öffentliche Registrierung:** Der Admin oder Trainer legt alle Konten an.
 
 ## Einrichtung (einmalig)
 
@@ -40,23 +44,19 @@ Firebase-Konsole → **Authentication** → **Sign-in method** → **E-Mail/Pass
 Benutzernamen werden intern als E-Mail behandelt: `lena` → `lena@taekwondo.local`.
 Die Domain ist in `firebase-config.js` unter `APP_CONFIG.emailDomain` einstellbar (nach dem ersten Konto nicht mehr ändern).
 
-### 3. Firestore anlegen
+### 3. Firestore anlegen und Regeln veröffentlichen
 Firebase-Konsole → **Firestore Database** → Datenbank erstellen (Produktionsmodus).
-Dann **Regeln** öffnen, den Inhalt von `firestore.rules` einfügen und veröffentlichen.
-(Alternativ mit Firebase CLI: `firebase deploy --only firestore:rules`.)
+Dann **Regeln** öffnen, den kompletten Inhalt von `firestore.rules` einfügen und **Veröffentlichen**.
 
-### 4. Erstes Trainer-Konto
-1. Firebase-Konsole → Authentication → **Users** → **Add user**
-2. E-Mail: `trainer@taekwondo.local`, Passwort: dein Wunschpasswort (mind. 6 Zeichen).
-3. Auf der Website mit Benutzername `trainer` und diesem Passwort anmelden.
-   Beim ersten Login entsteht automatisch das Trainer-Profil.
-
-Weitere Konten legst du danach auf der Website unter **Sportler** an.
+### 4. Anmelden
+- Admin: Benutzername `Admin1`, Passwort `Admin!` (wird beim ersten Laden der Seite automatisch angelegt).
+- Trainer: zuerst in Firebase unter **Authentication → Users** anlegen: E-Mail `trainer@taekwondo.local`, beliebiges Passwort. Dann auf der Website mit Benutzername `trainer` und diesem Passwort anmelden. Beim ersten Login entsteht automatisch das Trainer-Profil.
+- Weitere Trainer und Sportler legst du danach auf der Website unter **Konten** an.
 
 ### 5. Auf GitHub Pages veröffentlichen
 1. Dateien in ein GitHub-Repository legen (Branch `main`).
 2. Repository → **Settings → Pages** → Source: *Deploy from a branch*, Branch `main`, Ordner `/ (root)`.
-3. Die Seite ist dann unter `https://<benutzername>.github.io/<repo>/` erreichbar.
+3. Die Seite ist erreichbar unter `https://<benutzername>.github.io/<repo>/`.
 
 `firebase-config.js` enthält keine Geheimnisse. Die Firebase-Web-Konfiguration ist öffentlich; die Daten schützen die Firestore-Regeln.
 
@@ -76,22 +76,22 @@ Dann <http://localhost:8000> öffnen.
 | --- | --- |
 | `index.html` | Einstieg, lädt Firebase-SDK und App |
 | `styles.css` | Schwarz-Weiß-Design |
-| `firebase-config.js` | Firebase-Zugangsdaten und App-Einstellungen (eintragen!) |
+| `firebase-config.js` | Firebase-Zugangsdaten und App-Einstellungen |
 | `js/firebase.js` | Login, Konten, Datenzugriff |
-| `js/app.js` | Oberfläche (Ansichten für Trainer und Sportler) |
-| `firestore.rules` | Zugriffsregeln für Firestore |
+| `js/app.js` | Oberfläche (Ansichten für Admin, Trainer und Sportler) |
+| `firestore.rules` | Zugriffsregeln für Firestore (veröffentlichen!) |
 | `assets/logo.png` | Vereinslogo (Kopfzeile, Anmeldung, Favicon) |
 
 ## Datenmodell (Firestore)
 
-- `users/{uid}`: `name`, `username`, `role` (`trainer` | `athlet`), `email`
-- `exercises/{id}`: `title`, `category`, `description`
-- `assignments/{id}`: `athleteId`, `exerciseId`, `exerciseTitle`, `category`, `date` (YYYY-MM-DD), `sets`, `reps`, `note` (Trainer), `done`, `doneAt`, `athleteNote`
-- `cardio/{id}`: `athleteId`, `athleteName`, `date`, `type`, `durationMin`, `distanceKm`, `note`
+- `users/{uid}`: `name`, `username`, `role` (`admin` | `trainer` | `athlet`), `email`, `deleted`
+- `exercises/{id}`: `title`, `category`, `description`, `reps`, `duration`, `execution`
+- `assignments/{id}`: `athleteId`, `exerciseId`, `title`, `category`, `date` (YYYY-MM-DD), `sets`, `reps`, `duration`, `note` (Hinweis Trainer), `status`, `athleteNote` (Bericht Sportler), `submittedAt`, `reviewedAt`, `reviewNote` (Kommentar Trainer)
+- `cardioTasks/{id}`: zugewiesene Ausdauereinheiten – `athleteId`, `date`, `type`, `target`, `note`, `done`, `doneAt`
+- `cardio/{id}`: selbst dokumentierte Ausdauereinheiten – `athleteId`, `date`, `type`, `durationMin`, `distanceKm`, `note`
 
 ## Hinweise
 
-- **Konto löschen:** „Konto löschen“ fragt nach dem geheimen Passwort. Danach sind alle Aufgaben und Ausdauereinheiten des Kontos weg, das Profil ist als gelöscht markiert und der Login wird mit dem Hinweis „Konto gelöscht“ abgewiesen. Den Login-Eintrag selbst kann eine Browser-App nicht für andere Personen entfernen: Der Trainer löscht ihn in der Firebase-Konsole unter *Authentication* und klickt danach unter *Sportler → Gelöschte Konten* auf „Endgültig entfernen“. Dann ist der Benutzername wieder frei. Beim Löschen des eigenen Kontos entfernt die App den Login direkt.
-- **Geheimes Passwort:** Es steht im Browser-Code (`ADMIN_SECRET` in `js/app.js`). Es ist nur eine einfache Abfrage. Wer löschen darf, entscheiden die Firestore-Regeln: nur ein aktives Trainer-Konto.
+- **Konto löschen:** „Konto löschen“ fragt nach dem Geheimnis (`Admin!`, in `js/app.js` als `ADMIN_SECRET`). Danach sind alle Aufgaben und Ausdauereinträge des Kontos weg, das Profil ist als gelöscht markiert, und der Login zeigt „Konto gelöscht“. Den Login-Eintrag selbst kann eine Browser-App nicht für andere Personen entfernen: Der Admin/Trainer löscht ihn in der Firebase-Konsole unter *Authentication* und klickt danach unter *Konten → Gelöschte Konten* auf „Endgültig entfernen“. Beim Löschen des eigenen Kontos entfernt die App den Login direkt.
+- **Schutz:** Sportler können nur ihre eigenen Daten lesen und nur ihre eigenen offenen oder abgelehnten Aufgaben einreichen. Nur Admin/Trainer dürfen Übungen, Aufgaben, Ausdauer-Zuweisungen und Konten verwalten. Nur der Admin darf Rollen ändern und Trainer-Konten verwalten. Admin-Konten sind geschützt.
 - **Kosten:** Bei 5 Personen bleibt das Projekt in der Regel im kostenlosen Firebase-Kontingent.
-- **Konto deaktivieren:** Ein Sportler sieht nur eigene Daten, weil die Firestore-Regeln jede Abfrage auf die eigene `uid` beschränken.

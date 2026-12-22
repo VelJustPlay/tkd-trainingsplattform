@@ -32,8 +32,8 @@ export const isConfigured = Boolean(cfg.apiKey && cfg.authDomain && cfg.projectI
 export const EMAIL_DOMAIN = appCfg.emailDomain || "taekwondo.local";
 export const BOOTSTRAP_TRAINER = normalizeUsername(appCfg.bootstrapTrainer || "trainer");
 
-// Festes Admin-Konto. Wird beim Laden der Seite automatisch angelegt, falls es noch nicht existiert.
-// Der Benutzername muss zu firestore.rules passen (dort ist "admin1" fest eingetragen).
+// Festes Admin-Konto (höchste Rolle). Wird beim Laden der Seite automatisch angelegt,
+// falls es noch fehlt. Der Benutzername muss zu firestore.rules passen ("admin1").
 export const ADMIN_USERNAME = "admin1";
 export const ADMIN_PASSWORD = "Admin!";
 
@@ -75,49 +75,30 @@ export function logout() {
   return signOut(auth);
 }
 
-// Merkt sich Name und Benutzername einer Selbst-Registrierung, bis das Profil angelegt ist.
-let pendingProfile = null;
-
-// Selbst-Registrierung: Konto mit Benutzername und Passwort anlegen.
-// Danach ist man direkt angemeldet und bekommt die Rolle "Sportler".
-export async function register({ name, username, password }) {
-  pendingProfile = { name, username: normalizeUsername(username) };
-  try {
-    return await createUserWithEmailAndPassword(auth, usernameToEmail(username), password);
-  } catch (err) {
-    pendingProfile = null;
-    throw err;
-  }
-}
-
-// Legt beim ersten Login automatisch ein Profil an.
+// Legt beim ersten Login (Startkonten) automatisch ein Profil an.
 export async function ensureProfile(user) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) {
-    pendingProfile = null;
-    return { id: snap.id, ...snap.data() };
-  }
+  if (snap.exists()) return { id: snap.id, ...snap.data() };
 
-  const reg = pendingProfile;
-  const username = reg ? reg.username : normalizeUsername((user.email || "").split("@")[0]);
-  const isTrainer = !reg && username === BOOTSTRAP_TRAINER;
+  const username = normalizeUsername((user.email || "").split("@")[0]);
+  const isAdminUser = username === ADMIN_USERNAME;
+  const isTrainerUser = username === BOOTSTRAP_TRAINER;
   const profile = {
     username,
-    name: reg && reg.name ? reg.name : isTrainer ? "Trainer" : username,
-    role: isTrainer ? "trainer" : "athlet",
+    name: isAdminUser ? "Admin" : isTrainerUser ? "Trainer" : username,
+    role: isAdminUser ? "admin" : isTrainerUser ? "trainer" : "athlet",
     email: user.email || "",
     createdAt: serverTimestamp()
   };
-  pendingProfile = null;
   await setDoc(ref, profile);
   return { id: user.uid, ...profile };
 }
 
 /*
  * Zweite, getrennte Firebase-Instanz.
- * Damit kann der Trainer Konten anlegen oder Passwörter ändern,
- * ohne dass er selbst abgemeldet wird.
+ * Damit können Trainer/Admin Konten anlegen oder Passwörter ändern,
+ * ohne dass sie selbst abgemeldet werden.
  */
 async function withSecondaryAuth(fn) {
   const secondary = initializeApp(cfg, `secondary-${Date.now()}`);
@@ -130,8 +111,10 @@ async function withSecondaryAuth(fn) {
   }
 }
 
+// Konto anlegen. Trainer: Sportler/Trainer. Admin: zusätzlich Admin-Konten.
 export async function createAccount({ name, username, password, role }) {
   const u = normalizeUsername(username);
+  const r = ["admin", "trainer", "athlet"].includes(role) ? role : "athlet";
   return withSecondaryAuth(async (sa) => {
     const cred = await createUserWithEmailAndPassword(sa, usernameToEmail(u), password);
     const uid = cred.user.uid;
@@ -139,7 +122,7 @@ export async function createAccount({ name, username, password, role }) {
     await setDoc(doc(db, "users", uid), {
       username: u,
       name: name.trim(),
-      role: role === "trainer" ? "trainer" : "athlet",
+      role: r,
       email: usernameToEmail(u),
       createdAt: serverTimestamp()
     });
@@ -149,8 +132,8 @@ export async function createAccount({ name, username, password, role }) {
 
 /*
  * Admin-Konto sicherstellen:
- * Legt "admin1" mit dem Passwort "Admin!" an, falls es in Firebase Authentication noch fehlt,
- * und schreibt das Profil mit der Rolle "admin". Läßt das Konto sonst unverändert.
+ * Legt "admin1" mit dem Passwort "Admin!" an, falls es in Firebase Authentication fehlt,
+ * und schreibt das Profil mit der Rolle "admin". Lässt das Konto sonst unverändert.
  */
 export async function ensureAdminAccount() {
   const email = usernameToEmail(ADMIN_USERNAME);
@@ -161,7 +144,6 @@ export async function ensureAdminAccount() {
       uid = cred.user.uid;
     } catch (err) {
       if (!err || err.code !== "auth/email-already-in-use") return false;
-      // Konto gibt es schon: mit dem Admin-Passwort anmelden, um die Benutzer-ID zu bekommen.
       try {
         const cred = await signInWithEmailAndPassword(sa, email, ADMIN_PASSWORD);
         uid = cred.user.uid;
@@ -189,6 +171,7 @@ export function updateUserRole(userId, role) {
   return updateDoc(doc(db, "users", userId), { role });
 }
 
+// Passwort eines Kontos ändern: meldet sich mit dem aktuellen Passwort an und setzt das neue.
 export function changePassword(username, currentPassword, newPassword) {
   const u = normalizeUsername(username);
   return withSecondaryAuth(async (sa) => {
@@ -199,31 +182,33 @@ export function changePassword(username, currentPassword, newPassword) {
 
 /*
  * Konto löschen:
- * 1. Alle Aufgaben und Ausdauereinheiten des Kontos löschen.
- * 2. Das Profil als gelöscht markieren (deleted = true).
- *    Dadurch sperren die Firestore-Regeln den Zugriff und der Login
- *    zeigt nur noch den Hinweis "Konto gelöscht".
- * Den eigentlichen Login-Eintrag in Firebase Authentication kann nur die
- * Konsole (oder der Admin-SDK) entfernen. Beim eigenen Konto geht es direkt.
+ * 1. Alle Aufgaben, Ausdauer-Zuweisungen und Ausdauereinheiten des Kontos löschen.
+ * 2. Das Profil als gelöscht markieren (deleted = true). Dadurch sperren die
+ *    Firestore-Regeln den Zugriff und der Login zeigt nur den Hinweis
+ *    "Konto gelöscht".
+ * Den Login-Eintrag in Firebase Authentication kann nur die Konsole entfernen.
+ * Danach entfernt "Endgültig entfernen" das Profil. Beim eigenen Konto geht
+ * das Löschen des Logins direkt.
  */
 export async function deleteAccountData(userId) {
-  const [assignmentsSnap, cardioSnap] = await Promise.all([
+  const [aSnap, tSnap, cSnap] = await Promise.all([
     getDocs(query(collection(db, "assignments"), where("athleteId", "==", userId))),
+    getDocs(query(collection(db, "cardioTasks"), where("athleteId", "==", userId))),
     getDocs(query(collection(db, "cardio"), where("athleteId", "==", userId)))
   ]);
   const batch = writeBatch(db);
-  assignmentsSnap.docs.forEach((d) => batch.delete(d.ref));
-  cardioSnap.docs.forEach((d) => batch.delete(d.ref));
+  aSnap.docs.forEach((d) => batch.delete(d.ref));
+  tSnap.docs.forEach((d) => batch.delete(d.ref));
+  cSnap.docs.forEach((d) => batch.delete(d.ref));
   batch.update(doc(db, "users", userId), { deleted: true, deletedAt: serverTimestamp() });
   await batch.commit();
 }
 
-// Entfernt das Profil eines gelöschten Kontos endgültig (nachdem der Login in der Konsole entfernt wurde).
+// Entfernt das Profil eines gelöschten Kontos endgültig (nachdem der Login in der Konsole weg ist).
 export function removeDeletedProfile(userId) {
   return deleteDoc(doc(db, "users", userId));
 }
 
-// Löscht den Login des aktuell angemeldeten Kontos (eigenes Konto).
 export function currentUid() {
   return auth && auth.currentUser ? auth.currentUser.uid : null;
 }
@@ -239,25 +224,37 @@ export async function deleteOwnLogin() {
   }
 }
 
-/* ---------- Konten / Profile ---------- */
+/* ---------- Profile ---------- */
+
+const ROLE_ORDER = { admin: 0, trainer: 1, athlet: 2 };
+
+function cleanData(data) {
+  const out = {};
+  for (const [k, v] of Object.entries(data || {})) {
+    out[k] = v && typeof v.toDate === "function" ? v.toDate().toISOString() : v;
+  }
+  return out;
+}
+
+function mapDocs(snap) {
+  return snap.docs.map((d) => ({ id: d.id, ...cleanData(d.data()) }));
+}
 
 export async function listUsers() {
   const snap = await getDocs(collection(db, "users"));
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => {
-      if (a.role !== b.role) return a.role === "trainer" ? -1 : 1;
-      return String(a.name || "").localeCompare(String(b.name || ""), "de");
-    });
+  return mapDocs(snap).sort((a, b) => {
+    const ra = ROLE_ORDER[a.role] ?? 3;
+    const rb = ROLE_ORDER[b.role] ?? 3;
+    if (ra !== rb) return ra - rb;
+    return String(a.name || "").localeCompare(String(b.name || ""), "de");
+  });
 }
 
 /* ---------- Übungen ---------- */
 
 export async function listExercises() {
   const snap = await getDocs(collection(db, "exercises"));
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), "de"));
+  return mapDocs(snap).sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), "de"));
 }
 
 export async function addExercise(data) {
@@ -274,10 +271,6 @@ export async function deleteExercise(id) {
 
 /* ---------- Aufgaben (Wochenplan) ---------- */
 
-function mapDocs(snap) {
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-}
-
 export async function listAssignmentsByAthlete(athleteId) {
   const snap = await getDocs(query(collection(db, "assignments"), where("athleteId", "==", athleteId)));
   return mapDocs(snap);
@@ -288,32 +281,86 @@ export async function listAllAssignments() {
   return mapDocs(snap);
 }
 
-export async function addAssignment(data) {
-  return addDoc(collection(db, "assignments"), {
+function assignmentRow(data) {
+  return {
     sets: null,
     reps: "",
+    duration: "",
     note: "",
-    done: false,
-    doneAt: null,
+    status: "offen",
     athleteNote: "",
+    submittedAt: null,
+    reviewedAt: null,
+    reviewNote: "",
     ...data,
     createdAt: serverTimestamp()
-  });
+  };
+}
+
+export async function addAssignments(rows) {
+  const batch = writeBatch(db);
+  rows.forEach((row) => batch.set(doc(collection(db, "assignments")), assignmentRow(row)));
+  await batch.commit();
+}
+
+export async function updateAssignment(id, data) {
+  return updateDoc(doc(db, "assignments", id), data);
 }
 
 export async function deleteAssignment(id) {
   return deleteDoc(doc(db, "assignments", id));
 }
 
-export async function setAssignmentDone(id, done) {
-  return updateDoc(doc(db, "assignments", id), { done, doneAt: done ? serverTimestamp() : null });
+// Sportler reicht Aufgabe ein (Bericht + fertig). Erlaubt bei "offen" und "abgelehnt".
+export function submitAssignment(id, note) {
+  return updateDoc(doc(db, "assignments", id), {
+    athleteNote: note,
+    status: "eingereicht",
+    submittedAt: serverTimestamp(),
+    reviewedAt: null,
+    reviewNote: ""
+  });
 }
 
-export async function setAssignmentNote(id, athleteNote) {
-  return updateDoc(doc(db, "assignments", id), { athleteNote });
+// Trainer/Admin bestätigt oder lehnt ab, mit Kommentar.
+export function reviewAssignment(id, status, comment) {
+  return updateDoc(doc(db, "assignments", id), {
+    status,
+    reviewedAt: serverTimestamp(),
+    reviewNote: comment || ""
+  });
 }
 
 /* ---------- Ausdauer ---------- */
+
+export async function listCardioTasksByAthlete(athleteId) {
+  const snap = await getDocs(query(collection(db, "cardioTasks"), where("athleteId", "==", athleteId)));
+  return mapDocs(snap);
+}
+
+export async function listAllCardioTasks() {
+  const snap = await getDocs(collection(db, "cardioTasks"));
+  return mapDocs(snap);
+}
+
+export async function addCardioTask(data) {
+  return addDoc(collection(db, "cardioTasks"), {
+    target: "",
+    note: "",
+    done: false,
+    doneAt: null,
+    ...data,
+    createdAt: serverTimestamp()
+  });
+}
+
+export async function deleteCardioTask(id) {
+  return deleteDoc(doc(db, "cardioTasks", id));
+}
+
+export function setCardioTaskDone(id, done) {
+  return updateDoc(doc(db, "cardioTasks", id), { done, doneAt: done ? serverTimestamp() : null });
+}
 
 export async function listCardioByAthlete(athleteId) {
   const snap = await getDocs(query(collection(db, "cardio"), where("athleteId", "==", athleteId)));
@@ -326,7 +373,7 @@ export async function listAllCardio() {
 }
 
 export async function addCardio(data) {
-  return addDoc(collection(db, "cardio"), { ...data, createdAt: serverTimestamp() });
+  return addDoc(collection(db, "cardio"), { note: "", distanceKm: null, ...data, createdAt: serverTimestamp() });
 }
 
 export async function deleteCardio(id) {

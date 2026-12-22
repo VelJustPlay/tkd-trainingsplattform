@@ -741,3 +741,69 @@ input[type="checkbox"] {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* =========================================================
+   Ergänzungen: Status, Berichte, Kontrolle
+   ========================================================= */
+
+/* ---------- Status-Chips ---------- */
+.chip-geplant { color: var(--gray-600); border-color: var(--gray-200); background: var(--gray-100); font-weight: 400; }
+.chip-offen { color: var(--black); }
+.chip-eingereicht { border-color: var(--black); }
+.chip-bestaetigt { background: var(--black); border-color: var(--black); color: var(--white); }
+.chip-abgelehnt { background: var(--gray-100); border-color: var(--black); text-decoration: line-through; }
+
+/* ---------- Aufgabenkarten Sportler ---------- */
+.task-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.task-head-row .task-title { flex: 1; min-width: 0; }
+.task-details { margin-top: 6px; font-size: 13px; }
+.task-details summary { cursor: pointer; color: var(--gray-600); font-weight: 600; }
+.task-detail-body { margin-top: 4px; color: var(--gray-900); display: flex; flex-direction: column; gap: 4px; }
+.task-detail-body p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-report { margin-top: 8px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-status-line { margin-top: 6px; font-size: 13px; color: var(--gray-600); }
+.review-rejected { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--black); border-radius: 8px; background: var(--gray-100); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-review-note { margin-top: 6px; font-size: 13px; color: var(--gray-900); border-left: 3px solid var(--gray-300); padding-left: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.submit-row { margin-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.check input { margin: 0; }
+.task-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.edit-task { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.edit-task input, .edit-task select { padding: 7px 9px; font-size: 13px; border-radius: 7px; }
+.edit-task .field-compact { min-width: 0; }
+.edit-task .field-compact input { width: 100%; }
+
+/* ---------- Kalender, Übersicht, Konten ---------- */
+.stats-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.athlete-head .row-actions { flex-wrap: wrap; justify-content: flex-end; }
+.history-card { margin-top: 20px; }
+.col-stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.cardio-log-card { margin-top: 20px; }
+
+/* ---------- Kontrolle ---------- */
+.review-row { display: flex; flex-direction: column; gap: 8px; padding: 16px 0; border-top: 1px solid var(--gray-200); }
+.review-row:first-child { border-top: none; padding-top: 4px; }
+.review-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.review-note { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--gray-100); border-radius: 8px; padding: 10px 12px; }
+.review-form { display: flex; flex-direction: column; gap: 8px; }
+.review-form input { padding: 8px 10px; font-size: 14px; border-radius: 7px; }
+.role-field { min-width: 130px; margin: 0; }
+.account-head .row-actions { align-items: flex-end; }
+
+@media (max-width: 960px) {
+  .stats-row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-row-4 .stat { border-bottom: 1px solid var(--gray-200); }
+  .stats-row-4 .stat:nth-child(odd) { border-right: 1px solid var(--gray-200); }
+  .stats-row-4 .stat:nth-last-child(-n + 2) { border-bottom: none; }
+  .edit-task input, .edit-task select, .review-form input { font-size: 16px; }
+}
+
+@media (max-width: 560px) {
+  .stats-row-4 .stat { padding: 12px 10px; }
+  .role-field { width: auto; }
+  .account-head .row-actions { align-items: stretch; }
+  .athlete-head { flex-wrap: wrap; }
+  .athlete-head .row-actions { justify-content: flex-start; }
+  .task-actions { flex-direction: row; }
+  .review-note { font-size: 14px; }
+}
