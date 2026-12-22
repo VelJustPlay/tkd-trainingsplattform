@@ -39,18 +39,23 @@ service cloud.firestore {
       // Trainer und Admin lesen alle Profile.
       allow read: if signedIn() && (request.auth.uid == userId || isTrainer() || isAdmin());
 
-      // Eigenes Profil beim ersten Login bzw. bei der Registrierung:
-      // Sportler immer, Trainer nur mit dem Bootstrap-Benutzernamen "trainer",
-      // Admin nur mit dem festen Benutzernamen "admin1".
-      allow create: if signedIn() && request.auth.uid == userId && (
-          request.resource.data.role == 'athlet'
-          || (request.resource.data.role == 'trainer' && request.resource.data.username == 'trainer')
-          || (request.resource.data.role == 'admin' && request.resource.data.username == 'admin1')
-        );
+      // 1) Trainer legt Profile für neue Konten an (nur Sportler oder Trainer).
+      // 2) Eigenes Profil beim ersten Login bzw. bei der Registrierung:
+      //    Sportler immer, Trainer nur mit dem Bootstrap-Benutzernamen "trainer",
+      //    Admin nur mit dem festen Benutzernamen "admin1".
+      allow create: if (isTrainer() && request.resource.data.role in ['trainer', 'athlet'])
+        || (signedIn() && request.auth.uid == userId && (
+              request.resource.data.role == 'athlet'
+              || (request.resource.data.role == 'trainer' && request.resource.data.username == 'trainer')
+              || (request.resource.data.role == 'admin' && request.resource.data.username == 'admin1')
+            ));
 
-      // Trainer legt Konten an, ändert Namen/Passwörter und löscht Konten – aber nie Admin-Konten.
+      // Trainer ändern Konten (Name, Rolle Sportler/Trainer, gelöscht-Flag) und löschen Konten –
+      // aber nie Admin-Konten und nie in die Admin-Rolle.
       // Admin darf nur die Rolle von Sportlern/Trainern auf "trainer" oder "athlet" ändern.
-      allow update: if (isTrainer() && resource.data.role != 'admin')
+      allow update: if (isTrainer()
+            && resource.data.role != 'admin'
+            && request.resource.data.role in ['trainer', 'athlet'])
         || (isAdmin()
             && resource.data.role != 'admin'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
